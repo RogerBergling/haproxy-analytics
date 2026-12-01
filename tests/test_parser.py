@@ -149,3 +149,21 @@ class ParserTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OversizedNumberTests(unittest.TestCase):
+    def test_oversized_repeated_count_is_ignored(self) -> None:
+        line = f"message repeated {'9' * 5000} times: [src=203.0.113.10 dst=198.51.100.10:443 sni=app.example.com]"
+        self.assertIsNone(parse_line(line))
+
+    def test_oversized_byte_count_does_not_raise(self) -> None:
+        line = (
+            'Nov 18 00:01:02 demo haproxy[1234]: 203.0.113.10:53124 '
+            '[18/Nov/2026:00:01:02.123] ft_https bk_app/app1 0/0/1/2/3 200 '
+            + '9' * 5000
+            + ' "GET /big HTTP/1.1"'
+        )
+        parsed = parse_line(line)
+        self.assertIsNotNone(parsed)
+        self.assertIsInstance(parsed.event, HttpEvent)
+        self.assertEqual(parsed.event.bytes, 0)

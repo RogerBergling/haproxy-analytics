@@ -150,6 +150,9 @@ def _resolve_path(value: str, default: Path) -> Path:
 class Settings:
     bind: str
     port: int
+    auth_user: str
+    auth_password: str
+    allowed_peers: tuple[IPNetwork, ...]
     public_dir: Path
     demo: bool
     demo_log: Path
@@ -270,9 +273,19 @@ class Settings:
         if app_port > 65535:
             raise ConfigError(f"APP_PORT must be between 1 and 65535, got {app_port}")
 
+        auth_user = _env("APP_AUTH_USER")
+        auth_password = _env("APP_AUTH_PASSWORD")
+        if bool(auth_user) != bool(auth_password):
+            raise ConfigError("APP_AUTH_USER and APP_AUTH_PASSWORD must be set together")
+
         return cls(
             bind=_env("APP_BIND", "127.0.0.1"),
             port=app_port,
+            auth_user=auth_user,
+            auth_password=auth_password,
+            allowed_peers=_parse_networks(
+                "APP_ALLOWED_PEERS", _env_csv("APP_ALLOWED_PEERS")
+            ),
             public_dir=public_dir,
             demo=demo,
             demo_log=demo_log,

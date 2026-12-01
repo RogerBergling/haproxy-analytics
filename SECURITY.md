@@ -24,10 +24,13 @@ or private HAProxy configurations into an issue.
 
 HAProxy Analytics is designed to sit **behind** a trusted HAProxy instance:
 
-- the app has no built-in login;
+- the app has optional built-in HTTP Basic auth (`APP_AUTH_USER` /
+  `APP_AUTH_PASSWORD`), but HAProxy remains the primary access-control boundary;
+- public source peers are denied by default; loopback and private/link-local
+  peers are accepted unless `APP_ALLOWED_PEERS` narrows or extends the list;
 - Compose binds the published port to `127.0.0.1` by default;
-- HAProxy must terminate TLS and require authentication before proxying to the
-  app;
+- HAProxy must terminate TLS before proxying to the app, and should require
+  authentication;
 - the app port must not be exposed directly to an untrusted network;
 - the optional HAProxy stats socket must be a dedicated read-only socket at
   `level user`, bound to a private interface and firewalled to the analytics
@@ -79,19 +82,21 @@ it, its screenshots, exports and browser history as sensitive data.
 1. Keep `APP_BIND=127.0.0.1` in `.env` unless you have a separate network
    control.
 2. Put HAProxy in front with TLS and authentication.
-3. Set `TRUSTED_PROXIES` to the exact proxy address or network.
-4. Keep `SYSLOG_ALLOWED_NETWORKS` as narrow as possible.
-5. Use syslog TLS with client certificates when the receiver crosses an
+3. Set `APP_AUTH_USER` and `APP_AUTH_PASSWORD` for app-level Basic auth, and
+   keep `APP_ALLOWED_PEERS` empty or limited to the proxy/private network.
+4. Set `TRUSTED_PROXIES` to the exact proxy address or network.
+5. Keep `SYSLOG_ALLOWED_NETWORKS` as narrow as possible.
+6. Use syslog TLS with client certificates when the receiver crosses an
    untrusted network.
-6. Keep the live stats socket at `level user`, bound to a private interface,
+7. Keep the live stats socket at `level user`, bound to a private interface,
    and firewalled to the analytics host only.
-7. Set `EXCLUDED_DOMAINS` to drop sensitive applications,
+8. Set `EXCLUDED_DOMAINS` to drop sensitive applications,
    `DOMAIN_ONLY_DOMAINS` for selected domain-level counts without URIs,
    `HTTP_PATH_MODE=domain` to hide all HTTP paths, or
    `STRIP_QUERY_STRINGS=true` to remove query strings. Capture the Host header
    for HTTP matching. These modes filter the app, not the raw log or persistent
    syslog store.
-8. Do not commit logs, `.env`, GeoIP databases, certificates or real HAProxy
+9. Do not commit logs, `.env`, GeoIP databases, certificates or real HAProxy
    configurations.
 9. Review the dashboard access logs and retention policy with the same care as
    the HAProxy logs themselves.

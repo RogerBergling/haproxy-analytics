@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import ipaddress
 import json
 import logging
@@ -239,6 +240,68 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
                 return hop
         return peer
 
+    def _peer_allowed(self) -> bool:
+        """Deny direct public clients unless the operator allowlists them.
+
+        Loopback and private/link-local peers keep the documented Compose and
+        HAProxy-on-the-same-host deployments working. A directly exposed
+        listener therefore rejects public source addresses by default instead
+        of serving dashboard data to the internet.
+        """
+        peer = normalize_ip(self.client_address[0])
+        try:
+            address = ipaddress.ip_address(peer)
+        except ValueError:
+            return False
+        if address.is_loopback:
+            return True
+        configured = self.settings.allowed_peers
+        if configured:
+            return any(address in network for network in configured)
+        return address.is_private or address.is_link_local
+
+    def _auth_ok(self) -> bool:
+        """Check optional HTTP Basic credentials in constant time."""
+        expected_user = self.settings.auth_user
+        expected_password = self.settings.auth_password
+        if not expected_user and not expected_password:
+            return True
+        header = self.headers.get("Authorization", "")
+        if not header.startswith("Basic "):
+            return False
+        try:
+            decoded = base64.b64decode(header[6:].strip(), validate=True).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return False
+        supplied_user, separator, supplied_password = decoded.partition(":")
+        if not separator:
+            return False
+        return secrets.compare_digest(supplied_user, expected_user) and secrets.compare_digest(
+            supplied_password, expected_password
+        )
+
+    def _authorize(self, *, head_only: bool = False, allow_health: bool = False) -> bool:
+        if not self._peer_allowed():
+            self._send_text(HTTPStatus.FORBIDDEN, "Forbidden", head_only=head_only)
+            return False
+        if not self._host_ok():
+            self._send_text(HTTPStatus.FORBIDDEN, "Forbidden", head_only=head_only)
+            return False
+        if allow_health:
+            return True
+        if not self._auth_ok():
+            self._send_bytes(
+                HTTPStatus.UNAUTHORIZED,
+                b"Authentication required",
+                "text/plain; charset=utf-8",
+                head_only=head_only,
+                extra_headers={
+                    "WWW-Authenticate": 'Basic realm="HAProxy Analytics", charset="UTF-8"'
+                },
+            )
+            return False
+        return True
+
     def _host_ok(self) -> bool:
         """Reject unknown Host headers to block DNS-rebinding reads."""
         raw = (self.headers.get("Host") or "").strip()
@@ -332,10 +395,9 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
         self._send_json(result, status)
 
     def do_GET(self) -> None:  # noqa: N802
-        if not self._host_ok():
-            self._send_text(HTTPStatus.FORBIDDEN, "Forbidden")
-            return
         path = urlsplit(self.path).path
+        if not self._authorize(allow_health=path in ("/healthz", "/api/health")):
+            return
         if path in ("/", "/index.html"):
             self._serve_root()
         elif path == "/api/snapshot":
@@ -358,10 +420,11 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
             self._send_text(HTTPStatus.NOT_FOUND, "Not found")
 
     def do_HEAD(self) -> None:  # noqa: N802
-        if not self._host_ok():
-            self._send_text(HTTPStatus.FORBIDDEN, "Forbidden", head_only=True)
-            return
         path = urlsplit(self.path).path
+        if not self._authorize(
+            head_only=True, allow_health=path in ("/healthz", "/api/health")
+        ):
+            return
         if path in ("/", "/index.html"):
             self._serve_root(head_only=True)
         elif path == "/api/snapshot":
@@ -395,8 +458,7 @@ class AnalyticsHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self) -> None:  # noqa: N802
-        if not self._host_ok():
-            self._send_text(HTTPStatus.FORBIDDEN, "Forbidden")
+        if not self._authorize():
             return
         if urlsplit(self.path).path == "/api/syslog/clear":
             self._serve_clear_syslog()

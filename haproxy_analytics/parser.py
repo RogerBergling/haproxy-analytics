@@ -51,6 +51,22 @@ QUOTED_REQUEST = re.compile(r'"([^"]*)"')
 REQUEST = re.compile(r"^(?P<method>[A-Z]+)\s+(?P<path>\S+)\s+(?P<protocol>HTTP/\S+)")
 CAPTURE_GROUP = re.compile(r"\{([^{}]*)\}")
 
+# Numeric fields come from untrusted log input. Keep them far below Python's
+# default 4300-digit int-conversion limit and below any meaningful byte/count
+# value. A 6-digit repeated count and an 18-digit byte count still allow
+# aggregations whose JSON representation is small.
+MAX_REPEATED_DIGITS = 6
+MAX_BYTES_DIGITS = 18
+
+
+def _bounded_int(value: str, max_digits: int) -> int | None:
+    if not value or not value.isdigit() or len(value) > max_digits:
+        return None
+    try:
+        return int(value)
+    except (ValueError, OverflowError):
+        return None
+
 
 @dataclass(frozen=True)
 class TlsEvent:
@@ -224,6 +240,7 @@ def _parse_event(message: str, count: int, syslog_time: str | None) -> ParsedEve
         rest = match.group("rest")
         method, path, protocol = _request_parts(rest)
         bytes_text = match.group("bytes")
+        byte_count = _bounded_int(bytes_text, MAX_BYTES_DIGITS)
         backend_name, _, server_name = match.group("backend").partition("/")
         return ParsedEvent(
             HttpEvent(
@@ -233,7 +250,7 @@ def _parse_event(message: str, count: int, syslog_time: str | None) -> ParsedEve
                 frontend=_clean_name(match.group("frontend")),
                 backend=_clean_name(backend_name),
                 status=match.group("status"),
-                bytes=int(bytes_text) if bytes_text.isdigit() else 0,
+                bytes=byte_count if byte_count is not None else 0,
                 method=method,
                 path=path,
                 protocol=protocol,
@@ -255,7 +272,9 @@ def parse_line(raw_line: str) -> ParsedEvent | None:
 
     repeated = REPEATED.match(message)
     if repeated:
-        count = int(repeated.group(1))
+        count = _bounded_int(repeated.group(1), MAX_REPEATED_DIGITS)
+        if count is None or count < 1:
+            return None
         inner = repeated.group(2).strip()
         inner_message, _ = split_syslog_line(inner)
         return _parse_event(inner_message, count, syslog_time)

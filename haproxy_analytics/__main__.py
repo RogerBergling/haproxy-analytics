@@ -95,6 +95,13 @@ def main(argv: list[str] | None = None) -> int:
         level=getattr(logging, settings.log_level, logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    if settings.auth_user:
+        LOGGER.info("Built-in HTTP Basic authentication is enabled.")
+    else:
+        LOGGER.warning(
+            "Built-in authentication is disabled; direct public peers are denied, "
+            "but set APP_AUTH_USER and APP_AUTH_PASSWORD for defense in depth."
+        )
 
     syslog_server: SyslogServer | None = None
     if settings.syslog_listen:

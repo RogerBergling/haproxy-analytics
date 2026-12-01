@@ -250,7 +250,18 @@ class SnapshotService:
             )
             try:
                 for line in lines:
-                    parsed = parse_line(line)
+                    try:
+                        parsed = parse_line(line)
+                    except (ValueError, OverflowError) as exc:
+                        # One malformed numeric field must not abort the whole
+                        # refresh. Never log the line itself: it contains
+                        # client addresses and request paths.
+                        LOGGER.warning(
+                            "Skipping a log line with an unparseable numeric field (%s)",
+                            type(exc).__name__,
+                        )
+                        aggregator.record_unparsed()
+                        continue
                     if parsed is None:
                         if line.strip():
                             aggregator.record_unparsed()

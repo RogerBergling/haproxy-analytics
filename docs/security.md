@@ -1,7 +1,9 @@
 # Security and privacy
 
 HAProxy Analytics is an observability tool for a trusted operator. It is not a
-multi-tenant service and it does not try to be an authentication system.
+multi-tenant service. It offers optional single-credential HTTP Basic
+authentication as defense in depth, but HAProxy remains the primary TLS and
+access-control boundary.
 
 ## Threat model
 
@@ -32,8 +34,9 @@ The main assets are:
 
 ## What the app does not do
 
-- It does not terminate TLS.
-- It has no login, user database, session store, password hashes or MFA.
+- It does not terminate TLS; Basic credentials must only cross a TLS connection.
+- It has no user database, session store, password hashes or MFA. The optional
+  Basic auth uses one operator-configured username and password.
 - It does not upload logs to a third party.
 - It does not call an external GeoIP service, map tile server, CDN, font server,
   analytics service or telemetry endpoint.
@@ -56,8 +59,11 @@ a separate, controlled network boundary. HAProxy must:
 - forward only to the app's private address.
 
 The example in [haproxy.md](haproxy.md#protect-the-dashboard-with-haproxy) uses
-HAProxy basic authentication over TLS. The app intentionally does not duplicate
-that function.
+HAProxy basic authentication over TLS. For defense in depth, also set
+`APP_AUTH_USER` and `APP_AUTH_PASSWORD`; every route except `/healthz` then
+requires HTTP Basic credentials. Public source addresses are denied by default
+unless listed in `APP_ALLOWED_PEERS`; loopback and private/link-local peers are
+accepted for the documented proxy topology.
 
 ### 2. Protect the data at rest and in transit
 
@@ -377,8 +383,9 @@ Operator controls:
 - The app cannot make plain syslog trustworthy.
 - The app cannot prevent an operator from sharing sensitive screenshots.
 - The app cannot validate the accuracy of MaxMind data.
-- The app cannot enforce HAProxy authentication if the published dashboard port is exposed
-  directly.
+- The app denies public source peers by default, but a local or private proxy
+  that forwards unauthenticated traffic is still trusted. Configure
+  `APP_AUTH_USER`/`APP_AUTH_PASSWORD` or enforce authentication at HAProxy.
 - The app cannot add TLS or authentication to HAProxy's stats protocol. The
   operator must isolate the stats socket with binding, firewall rules or a
   tunnel.

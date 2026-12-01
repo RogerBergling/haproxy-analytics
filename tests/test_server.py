@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import http.client
 import ipaddress
 import json
@@ -12,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from haproxy_analytics.logsource import SyslogBuffer, SyslogServer
-from haproxy_analytics.server import create_server
+from haproxy_analytics.server import AnalyticsHandler, create_server
 from haproxy_analytics.snapshot import SnapshotService
 from haproxy_analytics.syslog_store import SyslogStore
 
@@ -366,6 +367,61 @@ class ServerTests(unittest.TestCase):
                 server.server_close()
                 service.stop()
 
+
+
+class AuthorizationTests(unittest.TestCase):
+    def test_basic_auth_protects_data_routes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            settings = demo_settings(
+                Path(temp), auth_user="admin", auth_password="correct-horse"
+            )
+            with running_server(settings) as (port, _service):
+                status, headers, _body = request(port, "GET", "/api/snapshot")
+                self.assertEqual(status, 401)
+                self.assertIn("basic", headers["www-authenticate"].lower())
+
+                token = base64.b64encode(b"admin:correct-horse").decode()
+                status, _headers, body = request(
+                    port,
+                    "GET",
+                    "/api/snapshot",
+                    headers={"Authorization": f"Basic {token}"},
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(json.loads(body)["meta"]["demo"])
+
+                wrong = base64.b64encode(b"admin:wrong").decode()
+                status, _headers, _body = request(
+                    port,
+                    "GET",
+                    "/api/snapshot",
+                    headers={"Authorization": f"Basic {wrong}"},
+                )
+                self.assertEqual(status, 401)
+
+                status, _headers, _body = request(port, "GET", "/healthz")
+                self.assertEqual(status, 200)
+
+    def test_public_peers_are_denied_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            settings = demo_settings(Path(temp))
+            handler = object.__new__(AnalyticsHandler)
+            handler.server = type("FakeServer", (), {"settings": settings})()
+
+            def allowed(address: str) -> bool:
+                handler.client_address = (address, 1234)
+                return handler._peer_allowed()
+
+            self.assertTrue(allowed("127.0.0.1"))
+            self.assertTrue(allowed("192.0.2.10"))
+            self.assertFalse(allowed("8.8.8.8"))
+
+            restricted = settings.with_overrides(
+                allowed_peers=(ipaddress.ip_network("8.8.8.8/32"),)
+            )
+            handler.server = type("FakeServer", (), {"settings": restricted})()
+            self.assertTrue(allowed("8.8.8.8"))
+            self.assertFalse(allowed("192.0.2.10"))
 
 if __name__ == "__main__":
     unittest.main()

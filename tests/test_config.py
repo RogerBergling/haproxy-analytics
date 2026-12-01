@@ -292,3 +292,24 @@ class ConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AuthConfigTests(unittest.TestCase):
+    def test_auth_user_and_password_must_be_set_together(self) -> None:
+        for values in (
+            {"APP_AUTH_USER": "admin"},
+            {"APP_AUTH_PASSWORD": "secret"},
+        ):
+            with self.subTest(values=values):
+                with patch.dict(os.environ, values, clear=True):
+                    with self.assertRaises(ConfigError):
+                        Settings.from_env()
+
+    def test_allowed_peers_parses_networks(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"APP_ALLOWED_PEERS": "203.0.113.10/32,2001:db8::/32"},
+            clear=True,
+        ):
+            settings = Settings.from_env()
+        self.assertEqual(len(settings.allowed_peers), 2)

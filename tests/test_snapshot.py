@@ -556,3 +556,39 @@ class SnapshotTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OversizedSnapshotTests(unittest.TestCase):
+    def test_one_oversized_line_does_not_abort_the_refresh(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            log = temp_path / "haproxy.log"
+            valid = (
+                'Nov 18 00:00:00 demo haproxy[1]: 203.0.113.10:1234 '
+                '[18/Nov/2026:00:00:00.000] ft_https bk_app/app1 0/0/1/2/3 200 10 '
+                '"GET /ok HTTP/1.1"'
+            )
+            bad_repeated = (
+                'Nov 18 00:00:01 demo haproxy[1]: message repeated '
+                + '9' * 5000
+                + ' times: [src=203.0.113.11 dst=198.51.100.10:443 sni=app.example.com]'
+            )
+            bad_bytes = (
+                'Nov 18 00:00:02 demo haproxy[1]: 203.0.113.12:1234 '
+                '[18/Nov/2026:00:00:02.000] ft_https bk_app/app1 0/0/1/2/3 200 '
+                + '9' * 5000
+                + ' "GET /big HTTP/1.1"'
+            )
+            log.write_text(
+                "\n".join([valid, bad_repeated, bad_bytes]) + "\n",
+                encoding="utf-8",
+            )
+            settings = demo_settings(temp_path, demo=False, log_file=log)
+            service = SnapshotService(settings)
+            service.refresh_once()
+            snapshot = service.snapshot()
+
+        self.assertEqual(service.health()["status"], "ok")
+        self.assertEqual(snapshot["kpis"]["http_total"], 2)
+        self.assertGreaterEqual(snapshot["parser"]["unparsed_lines"], 1)
+        json.dumps(snapshot)

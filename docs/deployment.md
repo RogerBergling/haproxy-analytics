@@ -71,6 +71,8 @@ uses the shell environment or CLI flags, not `.env` automatically.
 | `IMAGE_TAG` | `latest` | Use a tag or digest you have reviewed. |
 | `APP_BIND` | `127.0.0.1` | Host interface for the published port. Keep loopback unless HAProxy is on the same host and the network is controlled. |
 | `APP_PORT` | `8009` | Published host port. The container always listens on 8080 internally. |
+| `APP_AUTH_USER` / `APP_AUTH_PASSWORD` | empty | Optional built-in HTTP Basic auth. Set both together; use only behind TLS. |
+| `APP_ALLOWED_PEERS` | empty | CIDRs for non-loopback clients. Empty accepts private/link-local peers and denies public source addresses. |
 | `TZ` | `UTC` | Container timezone for generated-at timestamps. HAProxy log timestamps keep their recorded timezone-free value. |
 | `HAPROXY_LOG_DIR` | `./logs` | Host directory mounted at `/logs` read-only. |
 | `HAPROXY_LOG_FILE` | `/logs/haproxy.log` | Path inside the container. Set to empty to disable file mode (syslog only). |
@@ -415,13 +417,18 @@ and the dashboard shows a configuration hint.
 
 ## Put HAProxy in front
 
-The app has no login. HAProxy should:
+HAProxy should:
 
 - terminate TLS for a dedicated dashboard hostname;
-- require authentication;
+- require authentication, or pass credentials to the optional app-level
+  `APP_AUTH_USER`/`APP_AUTH_PASSWORD` check;
 - forward to the published host port, `127.0.0.1:8009` by default;
 - optionally add `X-Forwarded-For` (and set `TRUSTED_PROXIES` to the HAProxy
   address) so `/api/whoami` can identify the viewer.
+
+The app denies public source peers by default; loopback and private/link-local
+peers are accepted for the documented proxy topology. Set `APP_ALLOWED_PEERS`
+to explicit CIDRs if your proxy connects from another address.
 
 A complete example is in [haproxy.md](haproxy.md#protect-the-dashboard-with-haproxy).
 Do not publish the dashboard port (8009 by default) to the internet.

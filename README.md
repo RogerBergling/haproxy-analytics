@@ -11,7 +11,7 @@ server + browser SPA · 116 unit tests and an HTTP smoke test · MIT licensed.
 
 HAProxy Analytics is a small self-hosted service. It reads HAProxy logs from a mounted file or an optional syslog receiver, optionally polls a dedicated read-only HAProxy stats socket, enriches client addresses with local MaxMind GeoLite2 databases, and serves a dark, responsive dashboard. The container has no database or upload endpoint. Syslog history is memory-only by default; an optional dedicated data volume persists it across restarts. The browser makes no third-party requests.
 
-> **The dashboard contains client IP addresses, hostnames and requested paths. It has no built-in login.** Run it behind HAProxy with TLS and authentication. The default Compose file binds the published port to `127.0.0.1`.
+> **The dashboard contains client IP addresses, hostnames and requested paths.** Run it behind HAProxy with TLS. Optional built-in HTTP Basic authentication is available, and direct public peers are denied by default. The default Compose file also binds the published port to `127.0.0.1`.
 
 ---
 
@@ -177,6 +177,8 @@ Copy [`.env.example`](.env.example) to `.env`. The most important settings:
 | --- | --- | --- |
 | `APP_BIND` | `127.0.0.1` | Host interface used by Compose. Keep loopback unless HAProxy is on the same host and you understand the exposure. |
 | `APP_PORT` | `8009` | Published host port. The container always listens on 8080 internally. |
+| `APP_AUTH_USER` / `APP_AUTH_PASSWORD` | empty | Optional built-in HTTP Basic authentication. Set both together; use only behind TLS. |
+| `APP_ALLOWED_PEERS` | empty | CIDRs for non-loopback clients. Empty accepts private/link-local peers and denies public source addresses. |
 | `HAPROXY_LOG_DIR` | `./logs` | Host directory containing the log. Mounted read-only. |
 | `HAPROXY_LOG_FILE` | `/logs/haproxy.log` | Log path inside the container. Empty disables file mode. |
 | `DATA_DIR` | `./data` | Host directory for optional persistent syslog history, mounted read-write at `/data`. |
@@ -217,7 +219,7 @@ Internal addresses are masked by default. With `MASK_FULL=true` all masked clien
 
 ## Security model
 
-- **No built-in login.** HAProxy must terminate TLS and authenticate the dashboard.
+- **Optional built-in login.** Set `APP_AUTH_USER` and `APP_AUTH_PASSWORD` for HTTP Basic auth, and keep HAProxy TLS in front so credentials are not sent in clear text. Without credentials, public source peers are denied; loopback/private peers are still accepted for the documented HAProxy topology.
 - **Loopback by default.** Compose publishes `127.0.0.1:8009`, not a public interface.
 - **Read-only root filesystem.** Non-root user, read-only root, all capabilities dropped, `no-new-privileges`, small `/tmp` tmpfs. The optional syslog history writes only to its dedicated data volume.
 - **No third-party browser requests.** No CDN, external fonts, analytics, map tiles or IP-lookup service. A strict CSP blocks outbound connections.
