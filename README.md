@@ -1,3 +1,5 @@
+> **Live demos and hosted apps:** <https://blog.bergling.net/apps/>
+
 # HAProxy Analytics
 
 [![CI](https://github.com/RogerBergling/haproxy-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/RogerBergling/haproxy-analytics/actions/workflows/ci.yml)
