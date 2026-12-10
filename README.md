@@ -1,6 +1,6 @@
-> **Live demos and hosted apps:** <https://blog.bergling.net/apps/>
-
 # HAProxy Analytics
+
+> **Live demos and hosted apps:** <https://blog.bergling.net/apps/>
 
 [![CI](https://github.com/RogerBergling/haproxy-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/RogerBergling/haproxy-analytics/actions/workflows/ci.yml)
 [![Publish Docker image](https://github.com/RogerBergling/haproxy-analytics/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/RogerBergling/haproxy-analytics/actions/workflows/docker-publish.yml)
@@ -15,7 +15,22 @@ HAProxy Analytics is a small self-hosted service. It reads HAProxy logs from a m
 
 > **The dashboard contains client IP addresses, hostnames and requested paths.** Run it behind HAProxy with TLS. Optional built-in HTTP Basic authentication is available, and direct public peers are denied by default. The default Compose file also binds the published port to `127.0.0.1`.
 
+<img src="docs/haproxy-analytics.svg" alt="HAProxy Analytics icon" width="96" height="96">
+
+[![blog.bergling.net](https://img.shields.io/badge/blog-blog.bergling.net-21759b?logo=wordpress&logoColor=white)](https://blog.bergling.net)
+
 ---
+
+## Screenshots
+
+| Dark theme | Light theme |
+| --- | --- |
+| ![Dashboard in dark theme](docs/screenshots/overview-dark.png) | ![Dashboard in light theme](docs/screenshots/overview-light.png) |
+
+The screenshots use the bundled synthetic demo log. GeoIP is empty because no
+MaxMind database is mounted in the demo. Both captures show the 0.5.0 build
+badge; the current version is 0.6.0. Regenerate them when a browser is
+available.
 
 ## What it does
 
@@ -159,17 +174,6 @@ environment:
 
 Invalid values fall back to `dark`. The default is served by `/theme.js` and
 applied before first paint, so there is no theme flash.
-
-## Screenshots
-
-| Dark theme | Light theme |
-| --- | --- |
-| ![Dashboard in dark theme](docs/screenshots/overview-dark.png) | ![Dashboard in light theme](docs/screenshots/overview-light.png) |
-
-The screenshots use the bundled synthetic demo log. GeoIP is empty because no
-MaxMind database is mounted in the demo. Both captures show the 0.5.0 build
-badge; the current version is 0.6.0. Regenerate them when a browser is
-available.
 
 ## Configuration
 
