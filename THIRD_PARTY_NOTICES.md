@@ -28,7 +28,7 @@ map service are used at runtime.
 
 ## Base image
 
-The container is built on the official `python:3.12-slim-bookworm` image. The
+The container is built on the official `python:3.12-slim (Debian 13 trixie)` image. The
 Debian packages in the image carry their own licenses; their copyright files are
 available under `/usr/share/doc/` in the image.
 
