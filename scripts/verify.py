@@ -142,7 +142,9 @@ def main() -> int:
         relative = path.relative_to(ROOT).as_posix()
         if relative == "scripts/verify.py":
             continue
-        lowered = text.lower()
+        # The public blog URL/badge is part of the standard README header and
+        # is not private infrastructure. Check the rest of the file normally.
+        lowered = text.lower().replace("blog.bergling.net", "")
         for token in FORBIDDEN_TOKENS:
             if token in lowered:
                 fail(f"private token {token!r} found in {relative}", errors)
