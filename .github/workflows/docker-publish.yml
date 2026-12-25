@@ -93,6 +93,7 @@ jobs:
         with:
           image-ref: ghcr.io/rogerbergling/haproxy-analytics@${{ steps.build.outputs.digest }}
           format: table
+          scanners: vuln
           vuln-type: os,library
           severity: HIGH,CRITICAL
           ignore-unfixed: true
